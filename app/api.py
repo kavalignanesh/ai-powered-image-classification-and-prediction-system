@@ -3,6 +3,7 @@ from fastapi import APIRouter, File, UploadFile, HTTPException, Request, Form
 from fastapi.responses import JSONResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 from .data_utils import (
+    MAX_ARCHIVE_BYTES,
     unpack_zip_and_split,
     save_single_image,
     refresh_train_val_split,
@@ -57,17 +58,25 @@ async def form_predict(request: Request, image: UploadFile = File(...)):
 async def add_image(label: str = Form(...), images: List[UploadFile] = File(...)):
     saved = []
     for img in images:
-        if not img.content_type.startswith("image/"):
+        if not img.content_type or not img.content_type.startswith("image/"):
             raise HTTPException(400, f"{img.filename} is not an image.")
-        saved.append(save_single_image(label, await img.read()))
+        try:
+            saved.append(save_single_image(label, await img.read()))
+        except (OSError, ValueError) as error:
+            raise HTTPException(400, str(error)) from error
     refresh_train_val_split()
     return {"status": "added", "label": label, "files": saved}
 
 @router.post("/train")
 async def train(dataset: UploadFile = File(None)):
     if dataset is not None:
-        zip_bytes = await dataset.read()
-        unpack_zip_and_split(zip_bytes)
+        zip_bytes = await dataset.read(MAX_ARCHIVE_BYTES + 1)
+        if len(zip_bytes) > MAX_ARCHIVE_BYTES:
+            raise HTTPException(413, "Dataset archive exceeds the 100 MB upload limit.")
+        try:
+            unpack_zip_and_split(zip_bytes)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
     else:
         refresh_train_val_split()
     classes = train_model()
