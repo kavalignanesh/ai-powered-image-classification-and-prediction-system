@@ -70,6 +70,18 @@ class DatasetUploadTests(unittest.TestCase):
 
         self.assertTrue(existing.exists())
 
+    def test_rejects_archive_over_upload_limit_before_extraction(self):
+        with patch.object(data_utils, "MAX_ARCHIVE_BYTES", 4):
+            with self.assertRaisesRegex(ValueError, "upload limit"):
+                data_utils.unpack_zip_and_split(b"12345")
+        self.assertFalse(self.data_dir.exists())
+
+    def test_rejects_invalid_validation_ratios(self):
+        archive = zip_with([("cat/one.png", png_bytes((1, 2, 3)))])
+        for ratio in (0, 1, -0.1):
+            with self.subTest(ratio=ratio), self.assertRaisesRegex(ValueError, "Validation ratio"):
+                data_utils.unpack_zip_and_split(archive, val_ratio=ratio)
+
     def test_rejects_non_image_entries(self):
         with self.assertRaisesRegex(ValueError, "Unsupported dataset file"):
             data_utils.unpack_zip_and_split(zip_with([("cat/readme.txt", b"text")]))
