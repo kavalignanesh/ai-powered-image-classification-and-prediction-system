@@ -122,7 +122,7 @@ def save_single_image(label: str, img_bytes: bytes) -> str:
     cls_dir = DATA_DIR / "raw" / label
     cls_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d%H%M%S%f")
-    fp = cls_dir / f"{ts}.jpg"
+    fp = cls_dir / f"{ts}-{uuid.uuid4().hex}.jpg"
     with Image.open(io.BytesIO(img_bytes)) as image:
         image.convert("RGB").save(fp, "JPEG", quality=95)
     return str(fp)
