@@ -137,20 +137,29 @@ def refresh_train_val_split(val_ratio: float = VAL_RATIO, *, data_dir: Path | No
     if not raw_dir.is_dir():
         raise FileNotFoundError(f"Training data not found: {raw_dir}")
 
+    classes = []
+    for class_dir in sorted(raw_dir.iterdir()):
+        if not class_dir.is_dir():
+            continue
+        images = sorted(path for path in class_dir.iterdir() if path.is_file())
+        if not images:
+            continue
+        if len(images) < 2:
+            raise ValueError(f"Class {class_dir.name} needs at least two images for a split.")
+        classes.append((class_dir, images))
+
+    if not classes:
+        raise ValueError("No class images found for the split.")
+
     for subset in ("train", "val"):
         directory = data_dir / subset
         if directory.exists():
             shutil.rmtree(directory)
 
-    for class_dir in raw_dir.iterdir():
-        if not class_dir.is_dir():
-            continue
-        images = [path for path in class_dir.iterdir() if path.is_file()]
-        if not images:
-            continue
-
-        random.shuffle(images)
-        split_at = max(1, int(len(images) * val_ratio))
+    rng = random.Random(42)
+    for class_dir, images in classes:
+        rng.shuffle(images)
+        split_at = min(len(images) - 1, max(1, int(len(images) * val_ratio)))
         validation_images = images[:split_at]
         training_images = images[split_at:]
 
