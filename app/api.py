@@ -77,7 +77,10 @@ async def add_image(label: str = Form(...), images: List[UploadFile] = File(...)
             saved.append(save_single_image(label, await read_limited_image(img)))
         except (OSError, ValueError) as error:
             raise HTTPException(400, str(error)) from error
-    refresh_train_val_split()
+    try:
+        refresh_train_val_split()
+    except ValueError as error:
+        return {"status": "added", "label": label, "files": saved, "split_pending": str(error)}
     return {"status": "added", "label": label, "files": saved}
 
 @router.post("/train")
@@ -91,7 +94,10 @@ async def train(dataset: UploadFile = File(None)):
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
     else:
-        refresh_train_val_split()
+        try:
+            refresh_train_val_split()
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
     classes = train_model()
     global MODEL, LABELS
     MODEL, LABELS = load_model()
